@@ -108,3 +108,56 @@ def variants(df, top=20):
         "tickets": total,
         "top_share": float(table["share"].sum()) if total else 0.0,
     }
+
+
+def rework(df):
+    """Find tickets that repeat a step or go back to an earlier step.
+
+    A handover X to Y is
+        a "repeat" when Y is the same step as X, and
+        a "back" step when Y first showed up in the ticket before X did.
+    So the path A, B, A, B, C has one loop: B back to A.
+
+    Returns a dict:
+        tickets               tickets in total
+        tickets_with_rework   tickets with at least one repeat or back step
+        tickets_with_back     tickets with at least one back step
+        loops                 table: source, target, kind, occurrences, tickets
+    """
+    paths = ticket_paths(df)
+    records = []
+    with_rework = 0
+    with_back = 0
+    for case_id, path in paths.items():
+        first_seen = {}
+        for i, step in enumerate(path):
+            first_seen.setdefault(step, i)
+        found_any = False
+        found_back = False
+        for prev, step in zip(path, path[1:]):
+            if step == prev:
+                kind = "repeat"
+            elif first_seen[step] < first_seen[prev]:
+                kind = "back"
+                found_back = True
+            else:
+                continue
+            found_any = True
+            records.append((case_id, prev, step, kind))
+        with_rework += found_any
+        with_back += found_back
+
+    rows = pd.DataFrame(records, columns=["case_id", "source", "target", "kind"])
+    loops = (
+        rows.groupby(["source", "target", "kind"])
+        .agg(occurrences=("case_id", "size"), tickets=("case_id", "nunique"))
+        .reset_index()
+        .sort_values(["tickets", "occurrences"], ascending=[False, False])
+        .reset_index(drop=True)
+    )
+    return {
+        "tickets": int(len(paths)),
+        "tickets_with_rework": int(with_rework),
+        "tickets_with_back": int(with_back),
+        "loops": loops,
+    }

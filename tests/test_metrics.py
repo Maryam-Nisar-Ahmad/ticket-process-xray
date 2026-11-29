@@ -133,3 +133,50 @@ def test_variants_top_limit():
     assert len(v["table"]) == 1
     assert abs(v["top_share"] - 1 / 3) < 1e-9
     assert v["distinct"] == 3
+
+
+def test_rework_by_hand():
+    from ticket_xray.metrics import rework
+
+    rows = SMALL + [
+        ("4", "A", "2024-01-05 08:00"),
+        ("4", "A", "2024-01-05 09:00"),
+        ("4", "C", "2024-01-05 10:00"),
+    ]
+    r = rework(log(rows))
+    assert r["tickets"] == 4
+    # ticket 2 goes back (B to A), ticket 4 repeats A
+    assert r["tickets_with_rework"] == 2
+    assert r["tickets_with_back"] == 1
+    loops = r["loops"]
+    assert len(loops) == 2
+    back = loops[loops["kind"] == "back"].iloc[0]
+    assert (back["source"], back["target"], back["occurrences"]) == ("B", "A", 1)
+    repeat = loops[loops["kind"] == "repeat"].iloc[0]
+    assert (repeat["source"], repeat["target"]) == ("A", "A")
+
+
+def test_rework_counts_every_loop_but_tickets_once():
+    from ticket_xray.metrics import rework
+
+    rows = [
+        ("1", "A", "2024-01-01 08:00"),
+        ("1", "B", "2024-01-01 09:00"),
+        ("1", "A", "2024-01-01 10:00"),
+        ("1", "B", "2024-01-01 11:00"),
+        ("1", "A", "2024-01-01 12:00"),
+    ]
+    r = rework(log(rows))
+    loops = r["loops"]
+    assert loops.iloc[0]["occurrences"] == 2
+    assert loops.iloc[0]["tickets"] == 1
+    assert r["tickets_with_back"] == 1
+
+
+def test_rework_none():
+    from ticket_xray.metrics import rework
+
+    rows = [("1", "A", "2024-01-01 08:00"), ("1", "B", "2024-01-01 09:00")]
+    r = rework(log(rows))
+    assert r["tickets_with_rework"] == 0
+    assert len(r["loops"]) == 0
