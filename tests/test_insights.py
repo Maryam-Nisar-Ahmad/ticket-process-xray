@@ -79,7 +79,7 @@ def test_automatic_sentence_says_probably():
     waits = waits_table([("Resolved", "Closed", 200, 150, 168.0, 180.0, 33600.0)])
     text = automatic_sentences(waits)[0]["text"]
     assert text.startswith("Resolved to Closed takes a median of 7.0 days")
-    assert "7.5 days or less (200 times)" in text
+    assert "90 percent of these waits are 7.5 days or less (200 times)" in text
     assert "probably" in text
 
 

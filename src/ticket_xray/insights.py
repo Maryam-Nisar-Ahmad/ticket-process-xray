@@ -97,7 +97,7 @@ def automatic_sentences(waits, min_tickets=MIN_TICKETS):
                 "target": row.target,
                 "text": (
                     f"{row.source} to {row.target} takes a median of "
-                    f"{fmt_duration(row.median_hours)}, and 90 percent of tickets wait "
+                    f"{fmt_duration(row.median_hours)}, and 90 percent of these waits are "
                     f"{fmt_duration(row.p90_hours)} or less ({fmt_number_of(row.count, 'time')}). "
                     "The wait is almost the same every time, so this is probably an "
                     "automatic wait. The data does not prove it."
