@@ -161,3 +161,25 @@ def rework(df):
         "tickets_with_back": int(with_back),
         "loops": loops,
     }
+
+
+def lifetime(df):
+    """Time from the first to the last event of each ticket.
+
+    Returns a dict:
+        per_ticket    hours per ticket (a Series indexed by case_id)
+        median_hours  half of the tickets live this long or shorter
+        p90_hours     90 percent of the tickets live this long or shorter
+        mean_hours    the average lifetime
+    A ticket with only one event has a lifetime of 0 hours.
+    """
+    clean, _ = clean_events(df)
+    times = clean.groupby("case_id")["timestamp"]
+    hours = (times.max() - times.min()) / HOUR
+    empty = len(hours) == 0
+    return {
+        "per_ticket": hours,
+        "median_hours": None if empty else float(hours.median()),
+        "p90_hours": None if empty else float(hours.quantile(0.9)),
+        "mean_hours": None if empty else float(hours.mean()),
+    }

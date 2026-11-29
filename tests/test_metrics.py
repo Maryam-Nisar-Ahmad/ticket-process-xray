@@ -180,3 +180,23 @@ def test_rework_none():
     r = rework(log(rows))
     assert r["tickets_with_rework"] == 0
     assert len(r["loops"]) == 0
+
+
+def test_lifetime_by_hand():
+    from ticket_xray.metrics import lifetime
+
+    t = lifetime(log(SMALL))
+    # ticket 1: 3 hours, ticket 2: 9 hours, ticket 3: 24 hours
+    assert t["per_ticket"].to_dict() == {"1": 3.0, "2": 9.0, "3": 24.0}
+    assert t["median_hours"] == 9.0
+    assert t["mean_hours"] == 12.0
+    # p90 = 9 + 0.8 * (24 - 9) = 21
+    assert abs(t["p90_hours"] - 21.0) < 1e-9
+
+
+def test_lifetime_single_event_and_empty():
+    from ticket_xray.metrics import lifetime
+
+    t = lifetime(log([("1", "A", "2024-01-01 08:00")]))
+    assert t["median_hours"] == 0.0
+    assert lifetime(log([]))["median_hours"] is None
