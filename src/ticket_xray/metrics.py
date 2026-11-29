@@ -75,3 +75,36 @@ def handover_waits(df):
     ).reset_index()
     out = out.sort_values(["median_hours", "count"], ascending=[False, False])
     return out.reset_index(drop=True)
+
+
+def ticket_paths(df):
+    """The path of every ticket as a tuple of steps, indexed by case_id."""
+    clean, _ = clean_events(df)
+    return clean.groupby("case_id", sort=False)["activity"].agg(tuple)
+
+
+def variants(df, top=20):
+    """Each different path (variant) with the number of tickets that took it.
+
+    Returns a dict:
+        table      the top variants: columns variant (tuple), tickets, share
+        distinct   how many different paths exist
+        tickets    how many tickets there are in total
+        top_share  the share of all tickets the top variants cover (0 to 1)
+    """
+    paths = ticket_paths(df)
+    total = int(len(paths))
+    counts = paths.value_counts()
+    table = pd.DataFrame({"variant": counts.index, "tickets": counts.to_numpy()})
+    # same count: shorter path first, then alphabetical, so the order is stable
+    table["length"] = table["variant"].map(len)
+    table["key"] = table["variant"].map(" > ".join)
+    table = table.sort_values(["tickets", "length", "key"], ascending=[False, True, True])
+    table = table.drop(columns=["length", "key"]).head(top).reset_index(drop=True)
+    table["share"] = table["tickets"] / total if total else 0.0
+    return {
+        "table": table,
+        "distinct": int(len(counts)),
+        "tickets": total,
+        "top_share": float(table["share"].sum()) if total else 0.0,
+    }

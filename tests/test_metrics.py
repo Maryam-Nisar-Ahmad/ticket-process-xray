@@ -103,3 +103,33 @@ def test_handover_waits_same_time_is_zero():
     rows = [("1", "A", "2024-01-01 08:00"), ("1", "B", "2024-01-01 08:00")]
     df = handover_waits(log(rows))
     assert pair_value(df, "A", "B", "median_hours") == 0.0
+
+
+def test_variants_by_hand():
+    from ticket_xray.metrics import variants
+
+    rows = SMALL + [
+        ("4", "A", "2024-01-05 08:00"),
+        ("4", "B", "2024-01-05 09:00"),
+        ("4", "C", "2024-01-05 10:00"),
+    ]
+    v = variants(log(rows))
+    assert v["tickets"] == 4
+    assert v["distinct"] == 3
+    table = v["table"]
+    assert table.iloc[0]["variant"] == ("A", "B", "C")
+    assert table.iloc[0]["tickets"] == 2
+    assert table.iloc[0]["share"] == 0.5
+    # two paths with 1 ticket each: the shorter one comes first
+    assert table.iloc[1]["variant"] == ("A", "C")
+    assert table.iloc[2]["variant"] == ("A", "B", "A", "B", "C")
+    assert v["top_share"] == 1.0
+
+
+def test_variants_top_limit():
+    from ticket_xray.metrics import variants
+
+    v = variants(log(SMALL), top=1)
+    assert len(v["table"]) == 1
+    assert abs(v["top_share"] - 1 / 3) < 1e-9
+    assert v["distinct"] == 3
