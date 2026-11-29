@@ -53,3 +53,25 @@ def directly_follows(df):
     )
     out = out.sort_values(["count", "source", "target"], ascending=[False, True, True])
     return out.reset_index(drop=True)
+
+
+def handover_waits(df):
+    """For each handover A to B, how long tickets wait between A and B.
+
+    Returns a table with columns source, target, count, median_hours,
+    p90_hours (90 percent of the waits are this long or shorter) and
+    total_hours (all waits added up). Slowest median first.
+    """
+    rows = handover_rows(df)
+    rows["hours"] = rows["wait"] / HOUR
+    grouped = rows.groupby(["source", "target"])["hours"]
+    out = pd.DataFrame(
+        {
+            "count": grouped.size(),
+            "median_hours": grouped.median(),
+            "p90_hours": grouped.quantile(0.9),
+            "total_hours": grouped.sum(),
+        }
+    ).reset_index()
+    out = out.sort_values(["median_hours", "count"], ascending=[False, False])
+    return out.reset_index(drop=True)

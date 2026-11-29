@@ -79,3 +79,27 @@ def test_bad_rows_are_skipped_and_counted():
 def test_empty_log_does_not_crash():
     df = directly_follows(log([]))
     assert len(df) == 0
+
+
+def test_handover_waits_by_hand():
+    from ticket_xray.metrics import handover_waits
+
+    df = handover_waits(log(SMALL))
+    # A to B waits: 1, 3, 4 hours -> median 3, p90 = 3 + 0.8 * (4 - 3) = 3.8
+    assert pair_value(df, "A", "B", "count") == 3
+    assert pair_value(df, "A", "B", "median_hours") == 3.0
+    assert abs(pair_value(df, "A", "B", "p90_hours") - 3.8) < 1e-9
+    assert pair_value(df, "A", "B", "total_hours") == 8.0
+    # B to C waits: 2 and 1 hours -> median 1.5
+    assert pair_value(df, "B", "C", "median_hours") == 1.5
+    # A to C is the slowest (24 hours), so it comes first
+    assert df.iloc[0]["source"] == "A" and df.iloc[0]["target"] == "C"
+    assert df.iloc[0]["median_hours"] == 24.0
+
+
+def test_handover_waits_same_time_is_zero():
+    from ticket_xray.metrics import handover_waits
+
+    rows = [("1", "A", "2024-01-01 08:00"), ("1", "B", "2024-01-01 08:00")]
+    df = handover_waits(log(rows))
+    assert pair_value(df, "A", "B", "median_hours") == 0.0
