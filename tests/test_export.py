@@ -28,6 +28,9 @@ def test_graph_nodes_and_edges():
     assert nodes["A"]["tickets"] == 2
     assert nodes["A"]["starts"] == 2
     assert nodes["C"]["ends"] == 2
+    # A is first in both tickets (0) and third of four in ticket 2 (2/3)
+    assert nodes["A"]["position"] == round((0 + 0 + 2 / 3) / 3, 3)
+    assert nodes["C"]["position"] == 1.0
     edges = {(e["source"], e["target"]): e for e in g["edges"]}
     assert edges[("A", "B")]["count"] == 2
     assert edges[("A", "B")]["median_hours"] == 2.0

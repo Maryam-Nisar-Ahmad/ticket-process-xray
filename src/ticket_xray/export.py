@@ -44,6 +44,12 @@ def build_graph(df):
     by_step = clean.groupby("activity")["case_id"]
     events = by_step.size()
     tickets = by_step.nunique()
+    # where a step usually sits inside a ticket: 0 = first event, 1 = last event
+    by_case = clean.groupby("case_id")
+    index = by_case.cumcount()
+    length = by_case["activity"].transform("size")
+    relative = (index / (length - 1).clip(lower=1)).where(length > 1, 0.5)
+    position = relative.groupby(clean["activity"]).mean()
 
     nodes = []
     for step in sorted(events.index):
@@ -54,6 +60,7 @@ def build_graph(df):
                 "tickets": int(tickets[step]),
                 "starts": int(starts.get(step, 0)),
                 "ends": int(ends.get(step, 0)),
+                "position": rounded(position[step]),
             }
         )
 
