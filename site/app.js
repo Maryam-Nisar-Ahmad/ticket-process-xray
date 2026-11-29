@@ -9,10 +9,10 @@
     filters: null,
     choice: null, // current filter choice
     group: null, // {graph, variants, insights, summary}
-    positions: null, // fixed box positions, worked out once from all tickets
     cy: null,
     cache: {},
-    showAll: true, // slider at the far right: every path
+    showAll: false, // slider at the far right: every path
+    paths: 10, // how many paths to show when not showing all
   };
 
   // ---------- small helpers ----------
@@ -97,41 +97,84 @@
     return "rgb(215,48,39)";
   }
 
-  // ---------- layout: left to right columns ----------
+  // ---------- layout ----------
 
   // Each step goes into a column by where it usually sits inside a ticket
-  // (position 0 = first event, 1 = last event), rounded to fifths. Empty
-  // columns are dropped. Inside a column, the busiest step is on top. Tall
-  // columns zigzag left and right, so arrows inside the column stay visible.
-  const COLUMN_GAP = 260;
-  const ROW_GAP = 78;
+  // (position 0 = first event, 1 = last event), rounded to fifths. Only the
+  // steps on the map are placed and empty columns are dropped, so the map
+  // stays compact. Wide screens: columns run left to right, and a tall column
+  // zigzags a little so arrows inside it stay visible. Phones: columns run
+  // top to bottom with at most 2 steps side by side.
+  // box sizes: wide screens and phones (smaller boxes so 2 fit side by side)
+  const SIZES = {
+    wide: { w: 210, h: 62, font: 18, cross: 56, pad: 14 },
+    narrow: { w: 160, h: 68, font: 16, cross: 22, pad: 8 },
+  };
+  const END_SIZE = 56;
+  const FLOW_GAP = 56; // space between two columns
+  const SUB_GAP = 30; // space between two rows of one column (phone)
+  const ZIGZAG = 60;
+  const LABEL_ROOM = { wide: 120, narrow: 70 }; // extra space for the automatic wait label
 
-  function computePositions(graph) {
-    const byColumn = new Map();
-    graph.nodes.forEach((n) => {
-      const c = Math.round((n.position == null ? 0.5 : n.position) * 5);
-      if (!byColumn.has(c)) byColumn.set(c, []);
-      byColumn.get(c).push(n);
+  function sizes(narrow) {
+    return narrow ? SIZES.narrow : SIZES.wide;
+  }
+
+  function isNarrow() {
+    return $("map").clientWidth < 600;
+  }
+
+  function columnOf(n) {
+    return Math.round((n.position == null ? 0.5 : n.position) * 5);
+  }
+
+  // roomBefore: columns that get extra space in front of them, so the label
+  // of a "probably automatic wait" arrow fits between two columns
+  function computePositions(nodes, narrow, roomBefore) {
+    const groups = new Map();
+    nodes.forEach((n) => {
+      const c = columnOf(n);
+      if (!groups.has(c)) groups.set(c, []);
+      groups.get(c).push(n);
     });
-    const columns = Array.from(byColumn.keys()).sort((a, b) => a - b);
+    const keys = Array.from(groups.keys()).sort((a, b) => a - b);
+    const S = sizes(narrow);
+    const maxPerLine = narrow ? 2 : 8;
+    const flowSize = narrow ? S.h : S.w;
+    const crossSize = narrow ? S.w : S.h;
+    const place = (flow, cross) => (narrow ? { x: cross, y: flow } : { x: flow, y: cross });
+
     const pos = {};
-    columns.forEach((c, i) => {
-      const col = byColumn.get(c).sort((a, b) => b.events - a.events);
-      const zigzag = col.length > 3 ? 62 : 0;
-      col.forEach((n, r) => {
-        const shift = r % 2 === 0 ? -zigzag : zigzag;
-        pos[n.id] = { x: (i + 1) * COLUMN_GAP + shift, y: (r - (col.length - 1) / 2) * ROW_GAP };
-      });
+    pos[START] = place(END_SIZE / 2, 0);
+    let cursor = END_SIZE + FLOW_GAP;
+    keys.forEach((key) => {
+      if (roomBefore.has(key)) cursor += narrow ? LABEL_ROOM.narrow : LABEL_ROOM.wide;
+      const group = groups.get(key).sort((a, b) => b.events - a.events);
+      const lines = Math.ceil(group.length / maxPerLine);
+      const perLine = Math.ceil(group.length / lines);
+      const zig = !narrow && group.length > 3 ? ZIGZAG : 0;
+      for (let l = 0; l < lines; l++) {
+        const members = group.slice(l * perLine, (l + 1) * perLine);
+        const flow = cursor + zig + l * (flowSize + SUB_GAP) + flowSize / 2;
+        members.forEach((n, i) => {
+          const cross = (i - (members.length - 1) / 2) * (crossSize + S.cross);
+          pos[n.id] = place(flow + (i % 2 === 0 ? -zig : zig), cross);
+        });
+      }
+      cursor += lines * flowSize + (lines - 1) * SUB_GAP + 2 * zig + FLOW_GAP;
     });
-    pos[START] = { x: 0, y: 0 };
-    pos[END] = { x: (columns.length + 1) * COLUMN_GAP, y: 0 };
+    pos[END] = place(cursor + END_SIZE / 2, 0);
     return pos;
   }
 
   // ---------- map ----------
 
   function edgeWidth(count, max) {
-    return 1.5 + 12 * Math.sqrt(count / Math.max(max, 1));
+    return 2 + 14 * Math.sqrt(count / Math.max(max, 1));
+  }
+
+  function pathCount() {
+    return Number($("variant-slider").value);
   }
 
   // The arrows to draw: either all arrows of the group, or only the arrows
@@ -143,7 +186,7 @@
     const endEdges = [];
     let edges;
 
-    if (state.showAll) {
+    if (showingAll()) {
       edges = g.edges.map((e) => Object.assign({ shown: e.count, shownTickets: e.tickets }, e));
       g.nodes.forEach((n) => {
         if (n.starts) startEdges.push({ source: START, target: n.id, shown: n.starts });
@@ -177,7 +220,7 @@
     return { edges, startEdges, endEdges };
   }
 
-  function buildElements(k) {
+  function buildElements(k, narrow) {
     const g = state.group.graph;
     const { edges, startEdges, endEdges } = visibleEdges(k);
     const used = new Set();
@@ -185,15 +228,43 @@
       used.add(e.source);
       used.add(e.target);
     });
+    const shownNodes = g.nodes.filter((n) => used.has(n.id));
+    const byId = new Map(shownNodes.map((n) => [n.id, n]));
+    const roomBefore = new Set();
+    edges.forEach((e) => {
+      if (!e.automatic || e.repeat) return;
+      const a = columnOf(byId.get(e.source));
+      const b = columnOf(byId.get(e.target));
+      if (a !== b) roomBefore.add(Math.max(a, b));
+    });
+    const P = computePositions(shownNodes, narrow, roomBefore);
     const max = Math.max(1, ...edges.map((e) => e.shown), ...startEdges.map((e) => e.shown));
     const els = [];
-    const P = state.positions;
 
     els.push({ data: { id: START, label: "Start", kind: "end" }, position: P[START] });
     els.push({ data: { id: END, label: "End", kind: "end" }, position: P[END] });
-    g.nodes.forEach((n) => {
-      if (!used.has(n.id) || !P[n.id]) return;
-      els.push({ data: Object.assign({ label: splitLabel(n.id), kind: "step" }, n), position: P[n.id] });
+    // move each automatic wait label off its arrow: sideways from the arrow,
+    // to the upper side (or the right side when the arrow runs straight down)
+    edges.forEach((e) => {
+      if (!e.automatic || e.repeat) return;
+      const a = P[e.source];
+      const b = P[e.target];
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      let nx = -(b.y - a.y) / len;
+      let ny = (b.x - a.x) / len;
+      if (ny > 0.1 || (Math.abs(ny) <= 0.1 && nx < 0)) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const off = Math.abs(nx) * 62 + Math.abs(ny) * 24 + 20;
+      e.labelDx = Math.round(nx * off);
+      e.labelDy = Math.round(ny * off);
+    });
+
+    const S = sizes(narrow);
+    shownNodes.forEach((n) => {
+      const look = { label: splitLabel(n.id), kind: "step", w: S.w, h: S.h, font: S.font, tw: S.w - 12 };
+      els.push({ data: Object.assign(look, n), position: P[n.id] });
     });
     edges.forEach((e) => {
       els.push({
@@ -204,6 +275,8 @@
           fade: 0.3 + 0.65 * Math.sqrt(e.shown / max),
           colour: waitColour(e.median_hours),
           autoLabel: e.automatic ? "probably automatic wait" : "",
+          labelDx: e.labelDx || 0,
+          labelDy: e.labelDy || 0,
         }),
       });
     });
@@ -224,16 +297,17 @@
       selector: "node[kind = 'step']",
       style: {
         shape: "round-rectangle",
-        width: 160,
-        height: 46,
+        width: "data(w)",
+        height: "data(h)",
         "background-color": "#ffffff",
-        "border-width": 1.5,
-        "border-color": "#8a94a6",
+        "border-width": 2,
+        "border-color": "#7d8696",
         label: "data(label)",
         "text-wrap": "wrap",
-        "text-max-width": 152,
+        "text-max-width": "data(tw)",
         "text-valign": "center",
-        "font-size": 12,
+        "font-size": "data(font)",
+        "line-height": 1.2,
         color: "#1d2330",
       },
     },
@@ -241,13 +315,13 @@
       selector: "node[kind = 'end']",
       style: {
         shape: "ellipse",
-        width: 54,
-        height: 54,
+        width: END_SIZE,
+        height: END_SIZE,
         "background-color": "#1d2330",
         label: "data(label)",
         color: "#ffffff",
         "text-valign": "center",
-        "font-size": 12,
+        "font-size": 16,
         "font-weight": "bold",
       },
     },
@@ -276,46 +350,70 @@
         "line-style": "dashed",
         "line-dash-pattern": [10, 6],
         label: "data(autoLabel)",
-        "font-size": 11,
-        color: "#4a5363",
+        "font-size": 15,
+        "text-wrap": "wrap",
+        "text-max-width": 100,
+        color: "#2f3746",
         "text-background-color": "#ffffff",
-        "text-background-opacity": 0.9,
-        "text-background-padding": 2,
-        "text-rotation": "autorotate",
-        "text-margin-y": -10,
+        "text-background-opacity": 1,
+        "text-background-padding": 3,
+        "text-background-shape": "round-rectangle",
+        "text-border-width": 1,
+        "text-border-color": "#c4cad4",
+        "text-border-opacity": 1,
+        "text-margin-x": "data(labelDx)",
+        "text-margin-y": "data(labelDy)",
         "z-index": 20,
         opacity: 1,
       },
     },
     {
       selector: "edge[?repeat]",
-      style: { "loop-direction": "0deg", "loop-sweep": "-60deg", "control-point-step-size": 70 },
+      style: { "loop-direction": "-20deg", "loop-sweep": "-50deg", "control-point-step-size": 44 },
     },
     { selector: ".faded", style: { opacity: 0.12 } },
-    { selector: "node.hl", style: { "border-width": 3, "border-color": "#2b59c3" } },
+    { selector: "node.hl", style: { "border-width": 3.5, "border-color": "#2b59c3" } },
     { selector: "edge.hl", style: { opacity: 1, "z-index": 10 } },
   ];
 
+  // Size the map box to the shape of the drawing, then fit it snugly, so the
+  // map is centred with no big empty area above or below.
+  function fitMap() {
+    const cy = state.cy;
+    const box = $("map");
+    const narrow = isNarrow();
+    const pad = sizes(narrow).pad;
+    const bb = cy.elements().boundingBox();
+    const scale = Math.min((box.clientWidth - 2 * pad) / bb.w, 1.1);
+    const height = Math.round(bb.h * scale + 2 * pad);
+    const maxHeight = narrow ? 1400 : 760;
+    box.style.height = Math.max(220, Math.min(height, maxHeight)) + "px";
+    cy.resize();
+    cy.fit(undefined, pad);
+  }
+
   function drawMap() {
-    const k = Number($("variant-slider").value);
-    const els = buildElements(k);
+    const narrow = isNarrow();
+    const els = buildElements(pathCount(), narrow);
     if (!state.cy) {
       state.cy = cytoscape({
         container: $("map"),
         elements: els,
         style: STYLE,
         layout: { name: "preset" },
-        minZoom: 0.15,
+        minZoom: 0.1,
         maxZoom: 2.5,
         autoungrabify: true,
         boxSelectionEnabled: false,
+        userZoomingEnabled: false,
+        userPanningEnabled: false,
       });
       bindMapEvents(state.cy);
     } else {
       state.cy.elements().remove();
       state.cy.add(els);
     }
-    state.cy.fit(undefined, 24);
+    fitMap();
   }
 
   function describe(ele) {
@@ -332,14 +430,14 @@
       return plural(d.shown, "ticket") + " " + word + ".";
     }
     let text = d.source + " → " + d.target + ": ";
-    if (!state.showAll) {
+    if (!showingAll()) {
       text += fmtCount(d.shown) + " times in the shown paths. ";
     } else {
       text += plural(d.count, "time") + " in " + plural(d.tickets, "ticket") + ". ";
     }
     text += "Median wait " + fmtDuration(d.median_hours) + ", 90 percent of waits are " +
       fmtDuration(d.p90_hours) + " or less";
-    if (!state.showAll) text += " (waits are for all tickets in this group)";
+    if (!showingAll()) text += " (waits are for all tickets in this group)";
     text += ".";
     if (d.automatic) text += " Probably an automatic wait.";
     return text;
@@ -457,8 +555,14 @@
     });
   }
 
+  // "all" when the slider is at the far right, or when the group has no more
+  // paths than the slider asks for
+  function showingAll() {
+    return state.showAll || state.paths >= state.group.variants.variants.length + 1;
+  }
+
   function showAllPaths() {
-    if (state.showAll) return;
+    if (showingAll()) return;
     state.showAll = true;
     updateVariantNote();
     drawMap();
@@ -498,6 +602,14 @@
       });
     }
 
+    const findings = $("key-findings");
+    findings.textContent = "";
+    (ins.key_findings || []).forEach((text) => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      findings.append(li);
+    });
+
     $("loops-lead").textContent = ins.loops.lead || "No tickets in this group.";
     fillList($("back-list"), ins.loops.back, "No steps back in this group.", true);
     fillList($("repeat-list"), ins.loops.repeats, "No repeated steps in this group.", false);
@@ -534,10 +646,10 @@
     const top = v.variants.length;
     const slider = $("variant-slider");
     slider.max = top + 1;
-    if (state.showAll) slider.value = top + 1;
+    slider.value = showingAll() ? top + 1 : Math.min(state.paths, top);
     const k = Number(slider.value);
     let text;
-    if (state.showAll) {
+    if (showingAll()) {
       text = "Showing all " + fmtCount(v.distinct) + " different paths (every ticket). Move the slider left for a simpler map.";
     } else {
       const share = v.variants.slice(0, k).reduce((s, x) => s + x.share, 0);
@@ -660,17 +772,21 @@
       state.filters = await getJSON("data/filters.json");
       renderCredit();
       const all = state.filters.choices[0];
-      const allGroup = await loadGroup(all);
-      state.positions = computePositions(allGroup.graph);
       $("variant-slider").addEventListener("input", (evt) => {
-        state.showAll = Number(evt.target.value) >= Number(evt.target.max);
+        const value = Number(evt.target.value);
+        state.showAll = value >= Number(evt.target.max);
+        if (!state.showAll) state.paths = value;
         updateVariantNote();
         clearHighlight();
         drawMap();
       });
       $("fix-select").addEventListener("change", updateFix);
       $("fix-slider").addEventListener("input", updateFix);
-      $("fit-btn").addEventListener("click", () => state.cy && state.cy.fit(undefined, 24));
+      let timer = null;
+      window.addEventListener("resize", () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => state.group && drawMap(), 200);
+      });
       await selectChoice(all);
     } catch (err) {
       const main = document.querySelector("main");

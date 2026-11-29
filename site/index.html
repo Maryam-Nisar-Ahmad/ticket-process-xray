@@ -11,8 +11,12 @@
 <body>
   <header class="top">
     <div class="wrap">
-      <h1>Ticket Process X-Ray</h1>
+      <div class="title-row">
+        <h1>Ticket Process X-Ray</h1>
+        <a class="code-link" href="https://github.com/Maryam-Nisar-Ahmad/ticket-process-xray">View code on GitHub</a>
+      </div>
       <p class="lead">Where do support tickets get stuck? This page maps the real path of every ticket in a public IT incident log, then points at the slow handovers and the loops.</p>
+      <p class="define">A "handover" is the move of a ticket from one step to the next.</p>
       <p id="sim-banner" class="banner" hidden>Demo data, simulated. These numbers do not come from a real company.</p>
     </div>
   </header>
@@ -26,25 +30,26 @@
       </div>
       <div class="control">
         <label class="control-label" for="variant-slider">Show only the most common paths</label>
-        <input type="range" id="variant-slider" min="1" max="21" step="1" value="21">
+        <input type="range" id="variant-slider" min="1" max="21" step="1" value="10">
         <p id="variant-note" class="note"></p>
       </div>
     </section>
 
     <section class="stats" id="stats" aria-label="Key numbers"></section>
 
+    <section class="card findings" aria-labelledby="findings-title">
+      <h2 id="findings-title">Key findings</h2>
+      <ul id="key-findings" class="findings-list"></ul>
+    </section>
+
     <section class="card map-card">
-      <div class="card-head">
-        <h2>Process map</h2>
-        <button type="button" id="fit-btn" class="btn">Fit to screen</button>
-      </div>
+      <h2>Process map</h2>
       <p class="note">Boxes are steps. Arrows show how tickets move from one step to the next. A thicker arrow means more tickets. The colour shows the median wait on that arrow. Hover or tap an arrow or a box for exact numbers. Tap a box to highlight its arrows.</p>
       <div class="legend" aria-hidden="true">
         <span class="legend-bar"></span>
         <span class="legend-labels"><span>under 1 hour</span><span>about 1 day</span><span>1 week or more</span></span>
         <span class="legend-auto"><span class="dash"></span> probably automatic wait</span>
       </div>
-      <p class="note touch-hint">On a phone, pinch the map to zoom in, and drag to move it.</p>
       <div id="map" class="map" role="img" aria-label="Process map of ticket steps"></div>
       <div id="tooltip" class="tooltip" hidden></div>
       <p id="map-detail" class="detail" aria-live="polite">Tap a box or an arrow to see its numbers here.</p>
@@ -106,7 +111,7 @@
       <h2>Data source and credit</h2>
       <p id="citation"></p>
       <p>Licence: <a id="licence-link" href="https://doi.org/10.4121/resource:terms_of_use">4TU General Terms of Use</a>. The data comes from the incident management system of Volvo IT Belgium, published for the BPI Challenge 2013. It is used here for non-commercial purposes only. Anyone who shares these numbers further must include this credit to the source.</p>
-      <p>Code: <a href="https://github.com/maryam-nisar-ahmad/ticket-process-xray">github.com/maryam-nisar-ahmad/ticket-process-xray</a>, MIT licence. Built by Maryam Nisar Ahmad.</p>
+      <p>Code: <a href="https://github.com/Maryam-Nisar-Ahmad/ticket-process-xray">github.com/Maryam-Nisar-Ahmad/ticket-process-xray</a>, MIT licence. Built by Maryam Nisar Ahmad.</p>
     </section>
   </main>
 
