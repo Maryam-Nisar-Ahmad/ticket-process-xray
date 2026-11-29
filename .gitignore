@@ -1,0 +1,17 @@
+.env
+.env.*
+
+# system noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.cache/
+data/raw/
