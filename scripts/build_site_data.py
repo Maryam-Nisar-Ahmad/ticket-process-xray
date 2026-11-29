@@ -10,9 +10,12 @@ If the log is not in data/raw/ yet, the script downloads it from
 import argparse
 import hashlib
 import shutil
+import ssl
 import sys
 import urllib.request
 from pathlib import Path
+
+import certifi
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -58,8 +61,12 @@ def ensure_log(path):
         print(f"Downloading the log from 4TU.ResearchData to {path} ...")
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".part")
-        with urllib.request.urlopen(LOG_URL, timeout=120) as response, open(tmp, "wb") as out:
-            shutil.copyfileobj(response, out)
+        # check the server certificate against the certifi list of trusted
+        # roots, so the download works the same way on every system
+        context = ssl.create_default_context(cafile=certifi.where())
+        with urllib.request.urlopen(LOG_URL, timeout=120, context=context) as response:
+            with open(tmp, "wb") as out:
+                shutil.copyfileobj(response, out)
         tmp.replace(path)
     if path == LOG_FILE and md5(path) != LOG_MD5:
         raise SystemExit(f"{path} does not match the checksum on 4TU. Delete it and run again.")

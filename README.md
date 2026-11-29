@@ -44,7 +44,7 @@ python scripts/build_site_data.py
 python -m http.server 8000 --directory site
 ```
 
-1. The first command installs the packages (pm4py, pandas, pytest).
+1. The first command installs the packages (pm4py, pandas, pytest, and certifi for a safe download).
 2. The second downloads the ticket log from 4TU.ResearchData (1.3 MB, only the first time), checks it, and writes the JSON files in `site/data/`.
 3. The third starts a small local web server. Open http://localhost:8000 in your browser.
 
