@@ -200,3 +200,41 @@ def test_lifetime_single_event_and_empty():
     t = lifetime(log([("1", "A", "2024-01-01 08:00")]))
     assert t["median_hours"] == 0.0
     assert lifetime(log([]))["median_hours"] is None
+
+
+def test_handover_waits_counts_tickets():
+    from ticket_xray.metrics import handover_waits
+
+    df = handover_waits(log(SMALL))
+    # A to B happens 3 times, but in only 2 tickets
+    assert pair_value(df, "A", "B", "tickets") == 2
+
+
+def test_reopened_by_hand():
+    from ticket_xray.metrics import reopened
+
+    rows = [
+        ("1", "Open", "2024-01-01 08:00"),
+        ("1", "Closed", "2024-01-01 10:00"),
+        ("1", "Open", "2024-01-01 16:00"),
+        ("1", "Closed", "2024-01-01 17:00"),
+        ("1", "Open", "2024-01-02 03:00"),
+        ("1", "Closed", "2024-01-02 04:00"),
+        ("2", "Open", "2024-01-02 08:00"),
+        ("2", "Closed", "2024-01-02 09:00"),
+        ("2", "Closed", "2024-01-02 10:00"),
+    ]
+    r = reopened(log(rows), "Closed")
+    # ticket 1 reopened twice (after 6 and 10 hours), ticket 2 only repeats Closed
+    assert r["tickets"] == 1
+    assert r["times"] == 2
+    assert r["median_hours"] == 8.0
+    assert r["next_steps"].iloc[0]["target"] == "Open"
+
+
+def test_reopened_none():
+    from ticket_xray.metrics import reopened
+
+    r = reopened(log(SMALL), "C")
+    assert r["tickets"] == 0
+    assert r["median_hours"] is None

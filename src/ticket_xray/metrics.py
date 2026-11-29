@@ -58,16 +58,19 @@ def directly_follows(df):
 def handover_waits(df):
     """For each handover A to B, how long tickets wait between A and B.
 
-    Returns a table with columns source, target, count, median_hours,
-    p90_hours (90 percent of the waits are this long or shorter) and
-    total_hours (all waits added up). Slowest median first.
+    Returns a table with columns source, target, count, tickets (how many
+    different tickets), median_hours, p90_hours (90 percent of the waits are
+    this long or shorter) and total_hours (all waits added up).
+    Slowest median first.
     """
     rows = handover_rows(df)
     rows["hours"] = rows["wait"] / HOUR
-    grouped = rows.groupby(["source", "target"])["hours"]
+    by_pair = rows.groupby(["source", "target"])
+    grouped = by_pair["hours"]
     out = pd.DataFrame(
         {
             "count": grouped.size(),
+            "tickets": by_pair["case_id"].nunique(),
             "median_hours": grouped.median(),
             "p90_hours": grouped.quantile(0.9),
             "total_hours": grouped.sum(),
@@ -182,4 +185,29 @@ def lifetime(df):
         "median_hours": None if empty else float(hours.median()),
         "p90_hours": None if empty else float(hours.quantile(0.9)),
         "mean_hours": None if empty else float(hours.mean()),
+    }
+
+
+def reopened(df, closed_step):
+    """Tickets that moved on to another step after the closed step.
+
+    Returns a dict: tickets, times (how many handovers), median_hours (the
+    median wait between the closed step and the next step), and next_steps
+    (a table: target, times, tickets).
+    """
+    rows = handover_rows(df)
+    rows = rows[(rows["source"] == closed_step) & (rows["target"] != closed_step)]
+    next_steps = (
+        rows.groupby("target")
+        .agg(times=("case_id", "size"), tickets=("case_id", "nunique"))
+        .reset_index()
+        .sort_values(["times", "target"], ascending=[False, True])
+        .reset_index(drop=True)
+    )
+    hours = rows["wait"] / HOUR
+    return {
+        "tickets": int(rows["case_id"].nunique()),
+        "times": int(len(rows)),
+        "median_hours": float(hours.median()) if len(rows) else None,
+        "next_steps": next_steps,
     }
