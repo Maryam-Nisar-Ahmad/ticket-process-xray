@@ -1,0 +1,81 @@
+import pandas as pd
+
+from ticket_xray.metrics import clean_events, directly_follows
+
+
+def log(rows):
+    """Build a tiny log from (case, activity, time) rows."""
+    df = pd.DataFrame(rows, columns=["case_id", "activity", "timestamp"])
+    df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
+    return df
+
+
+# Ticket 1: A -> B -> C          (A to B 1 hour, B to C 2 hours)
+# Ticket 2: A -> B -> A -> B -> C (A to B 3 hours, B to A 1 hour, A to B 4 hours, B to C 1 hour)
+# Ticket 3: A -> C               (A to C 24 hours)
+SMALL = [
+    ("1", "A", "2024-01-01 08:00"),
+    ("1", "B", "2024-01-01 09:00"),
+    ("1", "C", "2024-01-01 11:00"),
+    ("2", "A", "2024-01-02 08:00"),
+    ("2", "B", "2024-01-02 11:00"),
+    ("2", "A", "2024-01-02 12:00"),
+    ("2", "B", "2024-01-02 16:00"),
+    ("2", "C", "2024-01-02 17:00"),
+    ("3", "A", "2024-01-03 08:00"),
+    ("3", "C", "2024-01-04 08:00"),
+]
+
+
+def pair_value(table, source, target, column):
+    row = table[(table["source"] == source) & (table["target"] == target)]
+    assert len(row) == 1, f"pair {source} -> {target} not found once"
+    return row.iloc[0][column]
+
+
+def test_directly_follows_counts():
+    df = directly_follows(log(SMALL))
+    assert pair_value(df, "A", "B", "count") == 3
+    assert pair_value(df, "A", "B", "tickets") == 2
+    assert pair_value(df, "B", "C", "count") == 2
+    assert pair_value(df, "B", "A", "count") == 1
+    assert pair_value(df, "A", "C", "count") == 1
+    assert len(df) == 4
+    # biggest first
+    assert df.iloc[0]["source"] == "A" and df.iloc[0]["target"] == "B"
+
+
+def test_directly_follows_does_not_cross_tickets():
+    df = directly_follows(log(SMALL))
+    # C is the last step of ticket 1 and A the first of ticket 2: no C -> A pair
+    assert not ((df["source"] == "C") & (df["target"] == "A")).any()
+
+
+def test_rows_out_of_order_are_sorted_by_time():
+    rows = [("1", "B", "2024-01-01 09:00"), ("1", "A", "2024-01-01 08:00")]
+    df = directly_follows(log(rows))
+    assert pair_value(df, "A", "B", "count") == 1
+
+
+def test_ties_keep_input_order():
+    rows = [("1", "A", "2024-01-01 08:00"), ("1", "B", "2024-01-01 08:00")]
+    df = directly_follows(log(rows))
+    assert pair_value(df, "A", "B", "count") == 1
+    assert len(df) == 1
+
+
+def test_bad_rows_are_skipped_and_counted():
+    df = log(SMALL)
+    df.loc[1, "timestamp"] = pd.NaT  # ticket 1 loses step B
+    df.loc[9, "activity"] = None  # ticket 3 loses step C
+    clean, skipped = clean_events(df)
+    assert skipped == 2
+    assert len(clean) == 8
+    dfg = directly_follows(df)
+    assert pair_value(dfg, "A", "C", "count") == 1  # ticket 1 is now A -> C
+    assert pair_value(dfg, "A", "B", "count") == 2
+
+
+def test_empty_log_does_not_crash():
+    df = directly_follows(log([]))
+    assert len(df) == 0
