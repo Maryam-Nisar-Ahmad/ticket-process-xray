@@ -4,6 +4,7 @@ from ticket_xray.insights import (
     automatic_sentences,
     fmt_duration,
     is_probably_automatic,
+    key_findings,
     loop_sentences,
     mark_handovers,
     reopened_sentence,
@@ -110,3 +111,19 @@ def test_reopened_sentence_by_hand():
     ]
     text = reopened_sentence(reopened(log(rows), "Closed"), "Closed")
     assert text == "1 ticket moved on to another step after Closed (1 time), after a median of 3.0 days."
+
+
+def test_key_findings_from_a_known_example():
+    stuck = [{"source": "A", "target": "B", "median_hours": 76.8, "tickets": 40}]
+    lines = key_findings(181.2, stuck, 3, 8)
+    assert lines == [
+        "The median ticket lifetime, from the first to the last event, is 7.5 days.",
+        "The slowest common handover is A to B, with a median wait of 3.2 days (40 tickets).",
+        "37.5 percent of tickets (3 of 8) went back to an earlier step at least once.",
+    ]
+
+
+def test_key_findings_without_ranked_handover():
+    lines = key_findings(None, [], 0, 3)
+    assert lines[0].startswith("No handover was seen in at least 30 tickets")
+    assert lines[1] == "0.0 percent of tickets (0 of 3) went back to an earlier step at least once."

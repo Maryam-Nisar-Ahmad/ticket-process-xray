@@ -75,6 +75,8 @@ def stuck_sentences(waits, top=5, min_tickets=MIN_TICKETS):
             {
                 "source": row.source,
                 "target": row.target,
+                "median_hours": float(row.median_hours),
+                "tickets": int(row.tickets),
                 "text": (
                     f"Tickets wait a median of {fmt_duration(row.median_hours)} "
                     f"between {row.source} and {row.target} "
@@ -156,3 +158,35 @@ def reopened_sentence(reopened_result, closed_step):
         f"({fmt_number_of(reopened_result['times'], 'time')}), "
         f"after a median of {fmt_duration(reopened_result['median_hours'])}."
     )
+
+
+def key_findings(lifetime_median_hours, stuck, tickets_with_back, tickets):
+    """Three short sentences for the top of the page.
+
+    lifetime_median_hours  from metrics.lifetime
+    stuck                  the list from stuck_sentences (slowest first)
+    tickets_with_back      from metrics.rework
+    tickets                number of tickets in the group
+    """
+    out = []
+    if lifetime_median_hours is not None:
+        out.append(
+            "The median ticket lifetime, from the first to the last event, is "
+            f"{fmt_duration(lifetime_median_hours)}."
+        )
+    if stuck:
+        top = stuck[0]
+        out.append(
+            f"The slowest common handover is {top['source']} to {top['target']}, "
+            f"with a median wait of {fmt_duration(top['median_hours'])} "
+            f"({fmt_number_of(top['tickets'], 'ticket')})."
+        )
+    else:
+        out.append(f"No handover was seen in at least {MIN_TICKETS} tickets, so none is ranked as slow.")
+    if tickets:
+        out.append(
+            f"{fmt_percent(tickets_with_back / tickets)} of tickets "
+            f"({fmt_count(tickets_with_back)} of {fmt_count(tickets)}) went back to an "
+            "earlier step at least once."
+        )
+    return out

@@ -100,8 +100,13 @@ def build_variants(df, top=20):
 def build_insights(df, closed_step):
     waits = handover_waits(df)
     r = rework(df)
+    stuck = ins.stuck_sentences(waits)
+    life = lifetime(df)
     return {
-        "stuck": ins.stuck_sentences(waits),
+        "key_findings": ins.key_findings(
+            life["median_hours"], stuck, r["tickets_with_back"], r["tickets"]
+        ),
+        "stuck": stuck,
         "automatic": ins.automatic_sentences(waits),
         "loops": ins.loop_sentences(r),
         "reopened": ins.reopened_sentence(reopened(df, closed_step), closed_step),
