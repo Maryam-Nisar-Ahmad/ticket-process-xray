@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ticket Process X-Ray</title>
+  <meta name="description" content="Where do support tickets get stuck? A process map of 7,554 real IT incident tickets, with slow handovers, loops and a what-if calculator.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>Ticket Process X-Ray</h1>
+      <p class="lead">Where do support tickets get stuck? This page maps the real path of every ticket in a public IT incident log, then points at the slow handovers and the loops.</p>
+      <p id="sim-banner" class="banner" hidden>Demo data, simulated. These numbers do not come from a real company.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="controls" aria-label="Filters">
+      <div class="control">
+        <span class="control-label" id="impact-label">Impact</span>
+        <div id="impact-filter" class="chips" role="radiogroup" aria-labelledby="impact-label"></div>
+        <p id="sample-note" class="note warn" hidden></p>
+      </div>
+      <div class="control">
+        <label class="control-label" for="variant-slider">Show only the most common paths</label>
+        <input type="range" id="variant-slider" min="1" max="21" step="1" value="21">
+        <p id="variant-note" class="note"></p>
+      </div>
+    </section>
+
+    <section class="stats" id="stats" aria-label="Key numbers"></section>
+
+    <section class="card map-card">
+      <div class="card-head">
+        <h2>Process map</h2>
+        <button type="button" id="fit-btn" class="btn">Fit to screen</button>
+      </div>
+      <p class="note">Boxes are steps. Arrows show how tickets move from one step to the next. A thicker arrow means more tickets. The colour shows the median wait on that arrow. Hover or tap an arrow or a box for exact numbers. Tap a box to highlight its arrows.</p>
+      <div class="legend" aria-hidden="true">
+        <span class="legend-bar"></span>
+        <span class="legend-labels"><span>under 1 hour</span><span>about 1 day</span><span>1 week or more</span></span>
+        <span class="legend-auto"><span class="dash"></span> probably automatic wait</span>
+      </div>
+      <p class="note touch-hint">On a phone, pinch the map to zoom in, and drag to move it.</p>
+      <div id="map" class="map" role="img" aria-label="Process map of ticket steps"></div>
+      <div id="tooltip" class="tooltip" hidden></div>
+      <p id="map-detail" class="detail" aria-live="polite">Tap a box or an arrow to see its numbers here.</p>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Where tickets get stuck</h2>
+        <p class="note">The 5 slowest handovers by median wait. Only handovers seen in at least <span class="min-tickets">30</span> tickets are ranked.</p>
+        <ol id="stuck-list" class="sentences"></ol>
+        <div id="auto-box" class="auto-box"></div>
+      </section>
+
+      <section class="card">
+        <h2>Loops and rework</h2>
+        <p id="loops-lead" class="big-sentence"></p>
+        <h3>Most common steps back</h3>
+        <ul id="back-list" class="sentences"></ul>
+        <h3>Repeated status updates</h3>
+        <p class="note">The same step logged again right after itself. Counted apart from the steps back.</p>
+        <ul id="repeat-list" class="sentences"></ul>
+        <h3>Closed, then opened again</h3>
+        <p id="reopened" class="sentence"></p>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>If we fixed this</h2>
+      <p class="note">Pick one handover and make it faster. Only handovers seen in at least <span class="min-tickets">30</span> tickets are in the list.</p>
+      <div class="fix-controls">
+        <label class="control-label" for="fix-select">Handover</label>
+        <select id="fix-select"></select>
+        <label class="control-label" for="fix-slider">Make it <strong id="fix-pct">50</strong> percent faster</label>
+        <input type="range" id="fix-slider" min="0" max="100" step="5" value="50">
+      </div>
+      <p id="fix-result" class="big-sentence"></p>
+      <p class="note">How it is computed: a ticket's lifetime is the sum of all its waits, so the new average lifetime is the old average minus the chosen percent of all the waiting time on this handover, divided by the number of tickets. It assumes nothing else changes.</p>
+    </section>
+
+    <section class="card">
+      <h2>Most common paths</h2>
+      <p class="note">Tap a path to highlight it on the map.</p>
+      <ol id="variant-list" class="variants"></ol>
+    </section>
+
+    <section class="card">
+      <h2>How this was built</h2>
+      <ul class="plain">
+        <li>A Python script reads the event log (one row for every status change of a ticket) with the pm4py library and pandas.</li>
+        <li>It counts how often one step directly follows another inside a ticket, and the time between them. Waits use the median (the middle value), so a few very slow tickets do not distort them.</li>
+        <li>A "step back" is a move to a step the ticket had already been in before the current one. A step logged twice in a row is a "repeated status update".</li>
+        <li>A handover is marked "probably automatic" when its median and 90th percentile wait are within <span id="auto-tol">10</span> percent of each other and it happened at least <span id="auto-min">100</span> times. The data cannot prove this.</li>
+        <li>The script saves only totals and medians as small JSON files. This page reads those files, so there is no server. No ticket ids or person names are published.</li>
+        <li>The map is drawn with Cytoscape.js.</li>
+      </ul>
+    </section>
+
+    <section class="card credit">
+      <h2>Data source and credit</h2>
+      <p id="citation"></p>
+      <p>Licence: <a id="licence-link" href="https://doi.org/10.4121/resource:terms_of_use">4TU General Terms of Use</a>. The data comes from the incident management system of Volvo IT Belgium, published for the BPI Challenge 2013. It is used here for non-commercial purposes only. Anyone who shares these numbers further must include this credit to the source.</p>
+      <p>Code: <a href="https://github.com/maryam-nisar-ahmad/ticket-process-xray">github.com/maryam-nisar-ahmad/ticket-process-xray</a>, MIT licence. Built by Maryam Nisar Ahmad.</p>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Numbers computed from the log on build. Times are in UTC.</p>
+  </footer>
+
+  <script src="vendor/cytoscape.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
